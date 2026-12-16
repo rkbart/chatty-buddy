@@ -1,4 +1,4 @@
-import type { VectorStore, VectorStoreConfig } from '../../types.ts';
+import type { VectorStore, VectorStoreConfig } from '../../../types.ts';
 
 export interface VectorStoreFactory {
   id: string;

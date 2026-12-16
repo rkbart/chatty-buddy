@@ -1,8 +1,10 @@
 import { Router, type Request, type Response } from 'express';
 import type { RagChatbotConfig } from '../../types.ts';
+import { registerBuiltins } from '../register.ts';
 import { ingestDocuments, listDocuments, deleteDocument } from '../services/ingestion.ts';
 
 export function createDocumentsRouter(config: RagChatbotConfig): Router {
+  registerBuiltins(config);
   const router = Router();
 
   // List documents
@@ -31,7 +33,7 @@ export function createDocumentsRouter(config: RagChatbotConfig): Router {
   // Delete document
   router.delete('/documents/:filename', async (req: Request, res: Response) => {
     try {
-      const filename = decodeURIComponent(req.params.filename);
+      const filename = decodeURIComponent(String(req.params.filename));
       await deleteDocument(config, filename);
       res.json({ success: true, deleted: filename });
     } catch (error) {

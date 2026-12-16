@@ -1,9 +1,11 @@
 import { Router, type Request, type Response } from 'express';
 import type { RagChatbotConfig } from '../../types.ts';
+import { registerBuiltins } from '../register.ts';
 import { registry } from '../services/llm/registry.ts';
 import { vectorRegistry } from '../services/stores/registry.ts';
 
 export function createConfigRouter(config: RagChatbotConfig): Router {
+  registerBuiltins(config);
   const router = Router();
 
   // Get current configuration

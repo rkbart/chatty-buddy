@@ -1,4 +1,4 @@
-import type { VectorStore, VectorStoreConfig, AddParams, QueryParams, QueryResult, CollectionStats } from '../../types.ts';
+import type { VectorStore, VectorStoreConfig, AddParams, QueryParams, QueryResult, CollectionStats } from '../../../types.ts';
 
 export class ChromaDBStore implements VectorStore {
   id = 'chromadb';
@@ -17,6 +17,7 @@ export class ChromaDBStore implements VectorStore {
 
   private async getClient() {
     if (!this.client) {
+      // @ts-ignore optional dependency; may not be installed
       const { ChromaClient } = await import('chromadb');
       this.client = new ChromaClient({
         path: this.config.path || './.rag-chatbot/chroma',

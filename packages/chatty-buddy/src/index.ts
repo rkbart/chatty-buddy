@@ -1,6 +1,4 @@
-// Main component
-export { RagChatbot } from './component.tsx';
-
+// Server entry: the React component lives in the browser entry (package root), not here.
 // Types
 export type {
   LLMProvider,
@@ -23,6 +21,7 @@ export type {
 export { startEmbeddedServer } from './server/index.ts';
 export type { ServerInstance } from './server/index.ts';
 export { resolveConfig } from './server/config.ts';
+export { registerBuiltins } from './server/register.ts';
 
 // Express middleware (for integrating into existing Express apps)
 export { createChatRouter } from './server/routes/chat.ts';

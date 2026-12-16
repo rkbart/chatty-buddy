@@ -173,7 +173,7 @@ export async function listDocuments(config: RagChatbotConfig): Promise<Array<{
 
   return files.map((filename) => ({
     filename,
-    ...manifest.files[filename],
+    ...manifest.files[filename]!,
   }));
 }
 

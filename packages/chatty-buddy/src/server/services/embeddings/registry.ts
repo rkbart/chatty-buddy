@@ -1,4 +1,4 @@
-import type { EmbeddingProvider } from '../../types.ts';
+import type { EmbeddingProvider } from '../../../types.ts';
 
 export class EmbeddingRegistry {
   private providers = new Map<string, EmbeddingProvider>();

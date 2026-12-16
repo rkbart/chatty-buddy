@@ -6,6 +6,7 @@ import { createChatRouter } from './routes/chat.ts';
 import { createDocumentsRouter } from './routes/documents.ts';
 import { createConfigRouter } from './routes/config.ts';
 import { ingestDocuments } from './services/ingestion.ts';
+import { registerBuiltins } from './register.ts';
 
 export interface ServerInstance {
   port: number;
@@ -13,6 +14,7 @@ export interface ServerInstance {
 }
 
 export async function startEmbeddedServer(config: RagChatbotConfig): Promise<ServerInstance> {
+  registerBuiltins(config);
   const app = express();
 
   app.use(cors());

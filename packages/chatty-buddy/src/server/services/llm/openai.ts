@@ -1,4 +1,4 @@
-import type { LLMProvider, Message, ChatOptions, ModelInfo } from '../../types.ts';
+import type { LLMProvider, Message, ChatOptions, ModelInfo } from '../../../types.ts';
 
 const OPENAI_ENDPOINT = 'https://api.openai.com/v1/chat/completions';
 const OPENAI_EMBEDDING_ENDPOINT = 'https://api.openai.com/v1/embeddings';

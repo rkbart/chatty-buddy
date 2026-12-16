@@ -122,6 +122,11 @@ curl http://localhost:3000/api/documents
 | `className` | `string` | - | Additional CSS class |
 | `style` | `CSSProperties` | - | Inline styles |
 | `onMessage` | `(msg) => void` | - | Callback on response |
+| `headers` | `Record<string, string>` | - | Extra headers on every request (e.g. `Authorization`) |
+| `autoIngest` | `boolean` | `false` | `POST /api/documents/ingest` on mount (the server already ingests on startup) |
+| `onError` | `(err: Error) => void` | - | Called on connection, ingest, or chat errors |
+
+The component is a client only: never pass an LLM API key to it. Import `@chatty-buddy/react/styles.css` once; the JS bundle does not inject styles. It works in Next.js App Router pages without a `"use client"` wrapper.
 
 ## Server Configuration
 
@@ -238,6 +243,8 @@ Get free API key at https://aistudio.google.com
 npx chatty-buddy-server --provider nvidia --api-key your-key --documents ./docs
 ```
 
+> **Localhost only.** The built-in server has no auth or rate limiting and allows any CORS origin; `POST /api/documents/ingest` and `DELETE /api/documents/:filename` change the index. For a public deployment, put it behind your own auth/rate-limiting reverse proxy.
+
 ### Express Middleware (Recommended for Production)
 
 Mount Chatty-Buddy routes in your existing Express app:
@@ -261,10 +268,13 @@ const config = {
   documentsPath: './docs',
 };
 
-// Mount Chatty-Buddy routes
+// Mount Chatty-Buddy routes (built-in providers and stores register themselves)
 app.use('/api', createChatRouter(config));
 app.use('/api', createDocumentsRouter(config));
 app.use('/api', createConfigRouter(config));
+
+// The React component checks this before chatting
+app.get('/health', (_req, res) => res.json({ status: 'ok' }));
 
 // Ingest documents on startup
 await ingestDocuments(config);
@@ -291,28 +301,40 @@ Sends messages and receives a streamed response via Server-Sent Events (SSE).
 
 **Response:** `Content-Type: text/event-stream`
 
+The built-in server sends one `data:` frame per token and ends with `[DONE]`:
+
+```
+data: {"content":"The"}
+
+data: {"content":" return"}
+
+data: {"content":" policy"}
+
+data: [DONE]
+```
+
+The component also accepts this named-event format, so either is fine for a custom backend:
+
 ```
 event: token
 data: {"token":"The"}
-
-event: token
-data: {"token":" return"}
-
-event: token
-data: {"token":" policy"}
-
-...
 
 event: done
 data: {"fullReply":"The return policy allows..."}
 ```
 
+`fullReply` replaces the streamed text with the final reply.
+
 **Implementation notes:**
 - Embed the last user message using your embedding provider
-- Query your vector store for the top 3 most similar chunks
+- Query your vector store for the most similar chunks
 - Build a system prompt with the retrieved context
-- Stream LLM tokens as SSE `token` events
-- Send a final `done` event with the full reply
+- Stream LLM tokens as SSE frames in either format above
+- End the stream with `data: [DONE]` or an `event: done` frame
+
+#### `GET /health`
+
+Returns `200` when the server is up. The component disables chat until this succeeds.
 
 #### `GET /api/documents`
 

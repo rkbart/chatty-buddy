@@ -1,7 +1,7 @@
 import Database from 'better-sqlite3';
 import { mkdirSync } from 'fs';
 import { dirname } from 'path';
-import type { VectorStore, VectorStoreConfig, AddParams, QueryParams, QueryResult, CollectionStats } from '../../types.ts';
+import type { VectorStore, VectorStoreConfig, AddParams, QueryParams, QueryResult, CollectionStats } from '../../../types.ts';
 
 export class SQLiteStore implements VectorStore {
   id = 'sqlite';
@@ -83,8 +83,8 @@ export class SQLiteStore implements VectorStore {
       id,
       filename: (params.metadatas[i]?.filename as string) || 'unknown',
       chunkIndex: (params.metadatas[i]?.chunkIndex as number) || i,
-      content: params.documents[i],
-      embedding: this.float32ToBuffer(params.embeddings[i]),
+      content: params.documents[i]!,
+      embedding: this.float32ToBuffer(params.embeddings[i]!),
       metadata: JSON.stringify(params.metadatas[i]),
     }));
 
@@ -217,9 +217,9 @@ export class SQLiteStore implements VectorStore {
     let magB = 0;
 
     for (let i = 0; i < a.length; i++) {
-      dotProduct += a[i] * b[i];
-      magA += a[i] * a[i];
-      magB += b[i] * b[i];
+      dotProduct += a[i]! * b[i]!;
+      magA += a[i]! * a[i]!;
+      magB += b[i]! * b[i]!;
     }
 
     const denominator = Math.sqrt(magA) * Math.sqrt(magB);

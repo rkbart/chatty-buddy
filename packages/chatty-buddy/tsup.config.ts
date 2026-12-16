@@ -11,14 +11,16 @@ export default defineConfig([
     clean: true,
     sourcemap: false,
     css: false,
+    // Next.js App Router needs this to treat the hook-based component as a client component
+    banner: { js: '"use client";' },
   },
   // Server entry (full exports including server)
   {
     entry: ['src/index.ts'],
-    format: ['esm'],
-    dts: false,
+    format: ['esm', 'cjs'],
+    dts: true,
     outDir: 'dist',
-    outExtension: () => ({ js: '.server.js' }),
+    outExtension: ({ format }) => ({ js: format === 'cjs' ? '.server.cjs' : '.server.js' }),
     external: [
       'react',
       'react-dom',

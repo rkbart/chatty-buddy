@@ -1,4 +1,4 @@
-import type { LLMProvider, Message, ChatOptions, ModelInfo } from '../../types.ts';
+import type { LLMProvider, Message, ChatOptions, ModelInfo } from '../../../types.ts';
 
 const NVIDIA_ENDPOINT = 'https://integrate.api.nvidia.com/v1/chat/completions';
 const NVIDIA_EMBED_ENDPOINT = 'https://integrate.api.nvidia.com/v1/embeddings';

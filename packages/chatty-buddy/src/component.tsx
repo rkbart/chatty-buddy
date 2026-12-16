@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useId } from 'react';
 import Markdown from 'react-markdown';
 import type { RagChatbotProps, Message } from './types.ts';
+import { createSSEParser, interpretChatEvent, type SSEEvent } from './sse.ts';
 import './styles.css';
 
 export function RagChatbot({
@@ -17,6 +18,9 @@ export function RagChatbot({
   className,
   style,
   onMessage,
+  headers,
+  autoIngest = false,
+  onError,
 }: RagChatbotProps) {
   const [isOpen, setIsOpen] = useState(false);
   const [messages, setMessages] = useState<Message[]>([]);
@@ -28,38 +32,54 @@ export function RagChatbot({
   const [showAboutPanel, setShowAboutPanel] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  // Refs so inline `headers={{...}}` / callbacks don't re-trigger the mount effect every render.
+  const headersRef = useRef(headers);
+  headersRef.current = headers;
+  const onErrorRef = useRef(onError);
+  onErrorRef.current = onError;
+  const reportError = (error: unknown) =>
+    onErrorRef.current?.(error instanceof Error ? error : new Error(String(error)));
+  const windowId = `rag-chatbot-window-${useId()}`;
+  const titleId = `${windowId}-title`;
 
   // Check server connection on mount
   useEffect(() => {
     const checkServer = async () => {
       try {
-        const response = await fetch(`${apiUrl}/health`);
+        const response = await fetch(`${apiUrl}/health`, { headers: headersRef.current });
         if (response.ok) {
           setIsConnected(true);
           setServerError(null);
 
-          // Auto-ingest documents
-          setIsIngesting(true);
-          try {
-            const ingestResponse = await fetch(`${apiUrl}/api/documents/ingest`, {
-              method: 'POST',
-            });
-            if (ingestResponse.ok) {
-              console.log('Documents ingested successfully');
+          // Opt-in only: the server already ingests on startup, and a write on every mount is unsafe.
+          if (autoIngest) {
+            setIsIngesting(true);
+            try {
+              const ingestResponse = await fetch(`${apiUrl}/api/documents/ingest`, {
+                method: 'POST',
+                headers: headersRef.current,
+              });
+              if (!ingestResponse.ok) throw new Error(`Ingest failed: ${ingestResponse.status}`);
+            } catch (error) {
+              console.error('Document ingestion error:', error);
+              reportError(error);
+            } finally {
+              setIsIngesting(false);
             }
-          } catch (error) {
-            console.error('Document ingestion error:', error);
-          } finally {
-            setIsIngesting(false);
           }
+        } else {
+          throw new Error(`Health check failed: ${response.status}`);
         }
-      } catch {
+      } catch (error) {
         setServerError('Server not running. Start the server with: npx chatty-buddy-server');
+        reportError(error);
       }
     };
 
     checkServer();
-  }, [apiUrl]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [apiUrl, autoIngest]);
 
   // Auto-scroll to bottom
   useEffect(() => {
@@ -84,7 +104,7 @@ export function RagChatbot({
     try {
       const response = await fetch(`${apiUrl}/api/chat`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { ...headersRef.current, 'Content-Type': 'application/json' },
         body: JSON.stringify({
           messages: [...messages, userMessage],
         }),
@@ -98,41 +118,36 @@ export function RagChatbot({
       if (!reader) throw new Error('No response body');
 
       const decoder = new TextDecoder();
+      const parser = createSSEParser();
       let assistantMessage = '';
 
       setMessages((prev) => [...prev, { role: 'assistant', content: '' }]);
 
-      while (true) {
-        const { done, value } = await reader.read();
-        if (done) break;
-
-        const chunk = decoder.decode(value);
-        const lines = chunk.split('\n');
-
-        for (const line of lines) {
-          if (line.startsWith('data: ')) {
-            const data = line.slice(6);
-            if (data === '[DONE]') break;
-
-            try {
-              const parsed = JSON.parse(data);
-              if (parsed.content) {
-                assistantMessage += parsed.content;
-                setMessages((prev) => {
-                  const updated = [...prev];
-                  updated[updated.length - 1] = {
-                    role: 'assistant',
-                    content: assistantMessage,
-                  };
-                  return updated;
-                });
-              }
-            } catch {
-              // Skip invalid JSON
-            }
+      // Applies events in order; returns true once the stream signals completion.
+      const apply = (events: SSEEvent[]): boolean => {
+        for (const ev of events) {
+          const update = interpretChatEvent(ev);
+          if (update.replace !== undefined) assistantMessage = update.replace;
+          else if (update.append) assistantMessage += update.append;
+          if (update.replace !== undefined || update.append) {
+            const content = assistantMessage;
+            setMessages((prev) => [...prev.slice(0, -1), { role: 'assistant', content }]);
           }
+          if (update.done) return true;
         }
+        return false;
+      };
+
+      let finished = false;
+      while (!finished) {
+        const { done, value } = await reader.read();
+        if (done) {
+          apply([...parser.push(decoder.decode()), ...parser.flush()]);
+          break;
+        }
+        finished = apply(parser.push(decoder.decode(value, { stream: true })));
       }
+      if (finished) reader.cancel().catch(() => {});
 
       // Call onMessage callback
       if (onMessage) {
@@ -140,6 +155,7 @@ export function RagChatbot({
       }
     } catch (error) {
       console.error('Chat error:', error);
+      reportError(error);
       setMessages((prev) => [
         ...prev,
         { role: 'assistant', content: 'Sorry, an error occurred. Please try again.' },
@@ -149,6 +165,11 @@ export function RagChatbot({
     }
   }, [input, isLoading, isConnected, messages, apiUrl, onMessage]);
 
+  const close = () => {
+    setShowAboutPanel(false);
+    setIsOpen(false);
+  };
+
   return (
     <div
       className={`rag-chatbot rag-chatbot--${position} rag-chatbot--${theme}${className ? ` ${className}` : ''}`}
@@ -156,21 +177,32 @@ export function RagChatbot({
     >
       {/* Chat widget button */}
       <button
+        ref={toggleRef}
         className="rag-chatbot__toggle"
-        onClick={() => {
-          if (isOpen) setShowAboutPanel(false);
-          setIsOpen(!isOpen);
-        }}
+        onClick={() => (isOpen ? close() : setIsOpen(true))}
         aria-label={isOpen ? 'Close chat' : 'Open chat'}
+        aria-expanded={isOpen}
+        aria-controls={windowId}
       >
         {isOpen ? '×' : '💬'}
       </button>
 
       {/* Chat window */}
       {isOpen && (
-        <div className="rag-chatbot__window">
+        <div
+          id={windowId}
+          className="rag-chatbot__window"
+          role="dialog"
+          aria-labelledby={titleId}
+          onKeyDown={(e) => {
+            if (e.key !== 'Escape') return;
+            e.stopPropagation();
+            close();
+            toggleRef.current?.focus();
+          }}
+        >
           <div className="rag-chatbot__header">
-            <h3>{title}</h3>
+            <h3 id={titleId}>{title}</h3>
             <div className="rag-chatbot__header-actions">
               {isIngesting && <span className="rag-chatbot__ingesting">📚 Indexing...</span>}
               {showAbout && (
@@ -182,13 +214,7 @@ export function RagChatbot({
                   ⓘ
                 </button>
               )}
-              <button
-                onClick={() => {
-                  setShowAboutPanel(false);
-                  setIsOpen(false);
-                }}
-                aria-label="Close"
-              >
+              <button onClick={close} aria-label="Close">
                 ×
               </button>
             </div>
@@ -200,7 +226,7 @@ export function RagChatbot({
             </div>
           )}
 
-          <div className="rag-chatbot__messages">
+          <div className="rag-chatbot__messages" aria-live="polite">
             {messages.length === 0 && (
               <div className="rag-chatbot__welcome">
                 <p>👋 Hi! Ask me anything about your documents.</p>
@@ -238,7 +264,7 @@ export function RagChatbot({
               type="text"
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              onKeyPress={(e) => e.key === 'Enter' && handleSend()}
+              onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && handleSend()}
               placeholder={placeholder}
               disabled={isLoading || !!serverError}
             />

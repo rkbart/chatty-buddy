@@ -1,4 +1,4 @@
-import type { LLMProvider, Message, ChatOptions, ModelInfo } from '../../types.ts';
+import type { LLMProvider, Message, ChatOptions, ModelInfo } from '../../../types.ts';
 
 const OLLAMA_BASE = 'http://localhost:11434';
 

@@ -1,4 +1,4 @@
-import type { LLMProvider, Message, ChatOptions, ModelInfo } from '../../types.ts';
+import type { LLMProvider, Message, ChatOptions, ModelInfo } from '../../../types.ts';
 
 const GOOGLE_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 

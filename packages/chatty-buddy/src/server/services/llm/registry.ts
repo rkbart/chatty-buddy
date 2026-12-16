@@ -1,4 +1,4 @@
-import type { LLMProvider } from '../../types.ts';
+import type { LLMProvider } from '../../../types.ts';
 
 export class ProviderRegistry {
   private providers = new Map<string, LLMProvider>();

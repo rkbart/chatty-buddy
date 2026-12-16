@@ -181,6 +181,15 @@ export interface RagChatbotProps {
 
   /** Callback when assistant responds */
   onMessage?: (message: Message) => void;
+
+  /** Extra headers sent with every request (e.g. Authorization for an authenticated backend) */
+  headers?: Record<string, string>;
+
+  /** POST /api/documents/ingest on mount. Default: false (the server ingests on startup) */
+  autoIngest?: boolean;
+
+  /** Called on connection, ingest, or chat errors */
+  onError?: (error: Error) => void;
 }
 
 // Server Configuration

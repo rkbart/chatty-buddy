@@ -1,10 +1,24 @@
 import { Router, type Request, type Response } from 'express';
-import type { RagChatbotConfig, Message } from '../../types.ts';
+import type { RagChatbotConfig, Message, VectorStore } from '../../types.ts';
 import { registry } from '../services/llm/registry.ts';
 import { vectorRegistry } from '../services/stores/registry.ts';
+import { registerBuiltins } from '../register.ts';
 
 export function createChatRouter(config: RagChatbotConfig): Router {
+  registerBuiltins(config);
   const router = Router();
+
+  // One store per router: opening a new SQLite connection per message leaks handles.
+  let storePromise: Promise<VectorStore> | null = null;
+  const getStore = () =>
+    (storePromise ??= (async () => {
+      const store = vectorRegistry.create(config.vectorStore || 'sqlite', config.vectorStoreConfig || {});
+      await store.init({ collection: 'documents' });
+      return store;
+    })().catch((error) => {
+      storePromise = null; // allow retry after a failed init
+      throw error;
+    }));
 
   router.post('/chat', async (req: Request, res: Response) => {
     try {
@@ -17,16 +31,12 @@ export function createChatRouter(config: RagChatbotConfig): Router {
       // Get LLM provider
       const provider = registry.get(config.provider);
       if (!provider) {
-        return res.status(400).json({ error: `Unknown provider: ${config.provider}` });
+        return res.status(400).json({
+          error: `Provider "${config.provider}" is not configured. Set an API key for it (not needed for ollama) or register a custom provider.`,
+        });
       }
 
-      // Get vector store for RAG
-      const store = vectorRegistry.create(
-        config.vectorStore || 'sqlite',
-        config.vectorStoreConfig || {}
-      );
-
-      await store.init({ collection: 'documents' });
+      const store = await getStore();
 
       // Query for relevant context
       const lastUserMessage = [...messages].reverse().find((m) => m.role === 'user');
@@ -39,7 +49,7 @@ export function createChatRouter(config: RagChatbotConfig): Router {
       // Only do RAG if we have embeddings
       if (provider.embed) {
         try {
-          const queryEmbedding = (await provider.embed([lastUserMessage.content]))[0];
+          const queryEmbedding = (await provider.embed([lastUserMessage.content]))[0]!;
           const results = await store.query({
             collection: 'documents',
             embedding: queryEmbedding,

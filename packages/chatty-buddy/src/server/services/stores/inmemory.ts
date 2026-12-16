@@ -1,4 +1,4 @@
-import type { VectorStore, VectorStoreConfig, AddParams, QueryParams, QueryResult, CollectionStats, Vector } from '../../types.ts';
+import type { VectorStore, VectorStoreConfig, AddParams, QueryParams, QueryResult, CollectionStats, Vector } from '../../../types.ts';
 
 export class InMemoryStore implements VectorStore {
   id = 'inmemory';
@@ -18,9 +18,9 @@ export class InMemoryStore implements VectorStore {
     params.ids.forEach((id, i) => {
       collection.push({
         id,
-        embedding: params.embeddings[i],
-        document: params.documents[i],
-        metadata: params.metadatas[i],
+        embedding: params.embeddings[i]!,
+        document: params.documents[i]!,
+        metadata: params.metadatas[i]!,
       });
     });
 
@@ -49,9 +49,9 @@ export class InMemoryStore implements VectorStore {
     let magB = 0;
 
     for (let i = 0; i < a.length; i++) {
-      dotProduct += a[i] * b[i];
-      magA += a[i] * a[i];
-      magB += b[i] * b[i];
+      dotProduct += a[i]! * b[i]!;
+      magA += a[i]! * a[i]!;
+      magB += b[i]! * b[i]!;
     }
 
     const denominator = Math.sqrt(magA) * Math.sqrt(magB);
