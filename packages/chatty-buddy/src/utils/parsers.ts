@@ -1,5 +1,11 @@
-import pdfParse from 'pdf-parse';
-import mammoth from 'mammoth';
+// PDF/DOCX parsers are optional dependencies, loaded only when such a file is indexed.
+async function load<T>(name: string, importer: () => Promise<{ default: T }>): Promise<T> {
+  try {
+    return (await importer()).default;
+  } catch {
+    throw new Error(`Install "${name}" to index this file type: npm install ${name}`);
+  }
+}
 
 export interface ParsedDocument {
   content: string;
@@ -18,11 +24,20 @@ export async function parseDocument(file: Buffer, filename: string): Promise<Par
 
   switch (ext) {
     case 'pdf': {
+      // lib path: the package index runs a debug self-test when loaded from ESM
+      const pdfParse = await load<(b: Buffer) => Promise<{ text: string }>>('pdf-parse', () =>
+        // @ts-ignore untyped optional dependency
+        import('pdf-parse/lib/pdf-parse.js')
+      );
       const pdfData = await pdfParse(file);
       content = pdfData.text;
       break;
     }
     case 'docx': {
+      const mammoth = await load<{ extractRawText(o: { buffer: Buffer }): Promise<{ value: string }> }>(
+        'mammoth',
+        () => import('mammoth')
+      );
       const docxData = await mammoth.extractRawText({ buffer: file });
       content = docxData.value;
       break;

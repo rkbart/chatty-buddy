@@ -1,7 +1,7 @@
 {
   "name": "@chatty-buddy/react",
   "description": "Drop-in React component for RAG-powered chatbots with multi-provider LLM support",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "type": "module",
   "sideEffects": [
     "*.css"
@@ -30,9 +30,20 @@
         "types": "./dist/index.d.cts",
         "default": "./dist/index.server.cjs"
       }
+    },
+    "./next": {
+      "import": {
+        "types": "./dist/next.d.ts",
+        "default": "./dist/next.js"
+      },
+      "require": {
+        "types": "./dist/next.d.cts",
+        "default": "./dist/next.cjs"
+      }
     }
   },
   "bin": {
+    "chatty-buddy": "dist/cli.js",
     "chatty-buddy-server": "dist/server.cli.js"
   },
   "files": [
@@ -65,11 +76,6 @@
     "access": "public"
   },
   "dependencies": {
-    "better-sqlite3": "^13.0.3",
-    "cors": "^2.8.5",
-    "express": "^4.21.0",
-    "mammoth": "^1.8.0",
-    "pdf-parse": "^1.1.1",
     "react-markdown": "^10.1.0"
   },
   "peerDependencies": {
@@ -77,7 +83,12 @@
     "react-dom": "^18.0.0 || ^19.0.0"
   },
   "optionalDependencies": {
-    "chromadb": "^1.9.2"
+    "better-sqlite3": "^13.0.3",
+    "chromadb": "^1.9.2",
+    "cors": "^2.8.5",
+    "express": "^4.21.0",
+    "mammoth": "^1.8.0",
+    "pdf-parse": "^1.1.1"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^9.6.0",

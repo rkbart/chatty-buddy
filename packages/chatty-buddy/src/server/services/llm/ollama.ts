@@ -1,4 +1,5 @@
 import type { LLMProvider, Message, ChatOptions, ModelInfo } from '../../../types.ts';
+import { readLines, tryJSON } from './stream.ts';
 
 const OLLAMA_BASE = 'http://localhost:11434';
 
@@ -40,9 +41,11 @@ export class OllamaProvider implements LLMProvider {
 
   private model: string;
   private baseUrl: string;
+  private embeddingModel: string;
 
-  constructor(config: { model?: string; baseUrl?: string }) {
+  constructor(config: { model?: string; baseUrl?: string; embeddingModel?: string }) {
     this.model = config.model || 'llama3.1';
+    this.embeddingModel = config.embeddingModel || 'nomic-embed-text';
     this.baseUrl = config.baseUrl || OLLAMA_BASE;
   }
 
@@ -65,22 +68,9 @@ export class OllamaProvider implements LLMProvider {
       throw new Error(`Ollama API error: ${response.status} ${response.statusText}`);
     }
 
-    const reader = response.body?.getReader();
-    if (!reader) throw new Error('No response body');
-
-    const decoder = new TextDecoder();
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-
-      const line = decoder.decode(value);
-      try {
-        const parsed = JSON.parse(line);
-        if (parsed.message?.content) yield parsed.message.content;
-      } catch {
-        // Skip invalid JSON
-      }
+    for await (const line of readLines(response)) {
+      const content = tryJSON(line)?.message?.content;
+      if (content) yield content;
     }
   }
 
@@ -92,7 +82,7 @@ export class OllamaProvider implements LLMProvider {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          model: 'nomic-embed-text',
+          model: this.embeddingModel,
           prompt: text,
         }),
       });

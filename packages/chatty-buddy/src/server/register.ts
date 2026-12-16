@@ -1,31 +1,10 @@
-import type { LLMProvider, RagChatbotConfig } from '../types.ts';
+import type { RagChatbotConfig } from '../types.ts';
 import { registry } from './services/llm/registry.ts';
 import { vectorRegistry } from './services/stores/registry.ts';
-import { NvidiaProvider } from './services/llm/nvidia.ts';
-import { OllamaProvider } from './services/llm/ollama.ts';
-import { OpenAIProvider } from './services/llm/openai.ts';
-import { AnthropicProvider } from './services/llm/anthropic.ts';
-import { GoogleProvider } from './services/llm/google.ts';
 import { SQLiteStore } from './services/stores/sqlite.ts';
 import { InMemoryStore } from './services/stores/inmemory.ts';
 import { ChromaDBStore } from './services/stores/chromadb.ts';
-
-function createProvider(config: RagChatbotConfig): LLMProvider | undefined {
-  const { provider, apiKey, model } = config;
-  if (provider === 'ollama') return new OllamaProvider({ model });
-  if (!apiKey) return undefined;
-  switch (provider) {
-    case 'nvidia':
-      return new NvidiaProvider({ apiKey, model, embeddingModel: config.embeddingModel });
-    case 'openai':
-      return new OpenAIProvider({ apiKey, model });
-    case 'anthropic':
-      return new AnthropicProvider({ apiKey, model });
-    case 'google':
-      return new GoogleProvider({ apiKey, model });
-  }
-  return undefined;
-}
+import { createProvider } from './providers.ts';
 
 /**
  * Register the configured built-in provider and the built-in vector stores.

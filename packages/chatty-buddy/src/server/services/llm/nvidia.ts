@@ -1,4 +1,5 @@
 import type { LLMProvider, Message, ChatOptions, ModelInfo } from '../../../types.ts';
+import { readSSEData, tryJSON } from './stream.ts';
 
 const NVIDIA_ENDPOINT = 'https://integrate.api.nvidia.com/v1/chat/completions';
 const NVIDIA_EMBED_ENDPOINT = 'https://integrate.api.nvidia.com/v1/embeddings';
@@ -84,30 +85,10 @@ export class NvidiaProvider implements LLMProvider {
       throw new Error(`NVIDIA API error: ${response.status} ${response.statusText}`);
     }
 
-    const reader = response.body?.getReader();
-    if (!reader) throw new Error('No response body');
-
-    const decoder = new TextDecoder();
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-
-      const chunk = decoder.decode(value);
-      const lines = chunk.split('\n').filter((l) => l.startsWith('data: '));
-
-      for (const line of lines) {
-        const data = line.slice(6);
-        if (data === '[DONE]') return;
-
-        try {
-          const parsed = JSON.parse(data);
-          const content = parsed.choices?.[0]?.delta?.content;
-          if (content) yield content;
-        } catch {
-          // Skip invalid JSON
-        }
-      }
+    for await (const data of readSSEData(response)) {
+      if (data === '[DONE]') return;
+      const content = tryJSON(data)?.choices?.[0]?.delta?.content;
+      if (content) yield content;
     }
   }
 }

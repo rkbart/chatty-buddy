@@ -5,7 +5,7 @@ import { createSSEParser, interpretChatEvent, type SSEEvent } from './sse.ts';
 import './styles.css';
 
 export function RagChatbot({
-  apiUrl = 'http://localhost:3000',
+  apiUrl = '',
   position = 'bottom-right',
   theme = 'light',
   title = 'AI Assistant',
@@ -28,7 +28,6 @@ export function RagChatbot({
   const [isLoading, setIsLoading] = useState(false);
   const [serverError, setServerError] = useState<string | null>(null);
   const [isIngesting, setIsIngesting] = useState(false);
-  const [isConnected, setIsConnected] = useState(false);
   const [showAboutPanel, setShowAboutPanel] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -43,41 +42,19 @@ export function RagChatbot({
   const windowId = `rag-chatbot-window-${useId()}`;
   const titleId = `${windowId}-title`;
 
-  // Check server connection on mount
+  // Opt-in only: a write request on every page load is unsafe, and indexing normally happens at build/startup.
   useEffect(() => {
-    const checkServer = async () => {
-      try {
-        const response = await fetch(`${apiUrl}/health`, { headers: headersRef.current });
-        if (response.ok) {
-          setIsConnected(true);
-          setServerError(null);
-
-          // Opt-in only: the server already ingests on startup, and a write on every mount is unsafe.
-          if (autoIngest) {
-            setIsIngesting(true);
-            try {
-              const ingestResponse = await fetch(`${apiUrl}/api/documents/ingest`, {
-                method: 'POST',
-                headers: headersRef.current,
-              });
-              if (!ingestResponse.ok) throw new Error(`Ingest failed: ${ingestResponse.status}`);
-            } catch (error) {
-              console.error('Document ingestion error:', error);
-              reportError(error);
-            } finally {
-              setIsIngesting(false);
-            }
-          }
-        } else {
-          throw new Error(`Health check failed: ${response.status}`);
-        }
-      } catch (error) {
-        setServerError('Server not running. Start the server with: npx chatty-buddy-server');
+    if (!autoIngest) return;
+    setIsIngesting(true);
+    fetch(`${apiUrl}/api/documents/ingest`, { method: 'POST', headers: headersRef.current })
+      .then((r) => {
+        if (!r.ok) throw new Error(`Ingest failed: ${r.status}`);
+      })
+      .catch((error) => {
+        console.error('Document ingestion error:', error);
         reportError(error);
-      }
-    };
-
-    checkServer();
+      })
+      .finally(() => setIsIngesting(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [apiUrl, autoIngest]);
 
@@ -94,12 +71,13 @@ export function RagChatbot({
   }, [isOpen]);
 
   const handleSend = useCallback(async () => {
-    if (!input.trim() || isLoading || !isConnected) return;
+    if (!input.trim() || isLoading) return;
 
     const userMessage: Message = { role: 'user', content: input };
     setMessages((prev) => [...prev, userMessage]);
     setInput('');
     setIsLoading(true);
+    setServerError(null);
 
     try {
       const response = await fetch(`${apiUrl}/api/chat`, {
@@ -111,7 +89,10 @@ export function RagChatbot({
       });
 
       if (!response.ok) {
-        throw new Error('Chat request failed');
+        const body = await response.json().catch(() => null);
+        // Rate-limit and validation messages are written for end users; other failures stay generic.
+        const shown = response.status === 429 || response.status === 400 ? body?.error : undefined;
+        throw Object.assign(new Error(body?.error || `Chat request failed: ${response.status}`), { shown });
       }
 
       const reader = response.body?.getReader();
@@ -127,6 +108,7 @@ export function RagChatbot({
       const apply = (events: SSEEvent[]): boolean => {
         for (const ev of events) {
           const update = interpretChatEvent(ev);
+          if (update.error) throw new Error(update.error);
           if (update.replace !== undefined) assistantMessage = update.replace;
           else if (update.append) assistantMessage += update.append;
           if (update.replace !== undefined || update.append) {
@@ -156,14 +138,22 @@ export function RagChatbot({
     } catch (error) {
       console.error('Chat error:', error);
       reportError(error);
-      setMessages((prev) => [
-        ...prev,
-        { role: 'assistant', content: 'Sorry, an error occurred. Please try again.' },
-      ]);
+      if (error instanceof TypeError) {
+        // fetch rejects with TypeError when the server is unreachable (or blocked by CORS)
+        setServerError(`Can't reach the chat server at ${apiUrl || 'this site'}/api/chat.`);
+      }
+      const content =
+        (error as { shown?: string }).shown || 'Sorry, an error occurred. Please try again.';
+      // Replace the empty streaming placeholder instead of leaving a blank bubble.
+      setMessages((prev) =>
+        prev[prev.length - 1]?.role === 'assistant' && !prev[prev.length - 1]!.content
+          ? [...prev.slice(0, -1), { role: 'assistant', content }]
+          : [...prev, { role: 'assistant', content }]
+      );
     } finally {
       setIsLoading(false);
     }
-  }, [input, isLoading, isConnected, messages, apiUrl, onMessage]);
+  }, [input, isLoading, messages, apiUrl, onMessage]);
 
   const close = () => {
     setShowAboutPanel(false);
@@ -266,9 +256,9 @@ export function RagChatbot({
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => e.key === 'Enter' && !e.nativeEvent.isComposing && handleSend()}
               placeholder={placeholder}
-              disabled={isLoading || !!serverError}
+              disabled={isLoading}
             />
-            <button onClick={handleSend} disabled={isLoading || !input.trim() || !!serverError}>
+            <button onClick={handleSend} disabled={isLoading || !input.trim()}>
               {isLoading ? '...' : '→'}
             </button>
           </div>

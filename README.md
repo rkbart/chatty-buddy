@@ -8,14 +8,17 @@ A drop-in React component for RAG-powered chatbots with multi-provider LLM suppo
 ## Features
 
 - 🤖 Multiple LLM providers (NVIDIA, Ollama, OpenAI, Anthropic, Google)
-- 🗄️ Built-in SQLite vector store (persistent, no external DB needed)
+- ⚡ Next.js setup in one route file: documents indexed at build time, no database
+- 🗄️ Built-in SQLite vector store for the standalone server
 - 📄 Smart incremental document ingestion with change detection
 - 🗑️ Automatic vector cleanup on file delete/update
 - 💬 Embeddable, responsive chat interface with markdown rendering
 - 🎨 Customizable themes and positions
 - 📝 Markdown support (code blocks, lists, tables, etc.)
 
-## Quick Start
+## Quick Start (Next.js)
+
+Install it, add your documents, and the chatbot answers from them. No database and no separate server: the chat endpoint runs inside your Next.js app (App Router).
 
 ### 1. Install
 
@@ -23,55 +26,90 @@ A drop-in React component for RAG-powered chatbots with multi-provider LLM suppo
 npm install @chatty-buddy/react
 ```
 
-### 2. Create Config File
+### 2. Add documents and an API key
 
-Create `.chatty-buddy.json` in your project root:
+Put your files (`.md`, `.txt`, `.html`, `.csv`, `.pdf`, `.docx`) in a `docs/` folder, subfolders included. Get a free API key at [build.nvidia.com](https://build.nvidia.com) and add it to `.env.local`:
+
+```bash
+NVIDIA_API_KEY=nvapi-...
+```
+
+### 3. Index your documents
+
+```bash
+npx chatty-buddy index
+```
+
+This writes `chatty-buddy.index.json`. Re-run it whenever your documents change, or let every build do it by adding `"prebuild": "chatty-buddy index"` to your `package.json` scripts. PDF and Word files need `npm install pdf-parse mammoth`.
+
+### 4. Add the chat route
+
+`app/api/chat/route.ts`:
+
+```ts
+import { createChatHandler } from '@chatty-buddy/react/next';
+import index from '../../../chatty-buddy.index.json';
+
+export const POST = createChatHandler({ index });
+```
+
+### 5. Show the chatbot
+
+```tsx
+// app/layout.tsx
+import '@chatty-buddy/react/styles.css';
+
+// any page (works in server components, no "use client" needed)
+import { RagChatbot } from '@chatty-buddy/react';
+
+export default function Page() {
+  return <RagChatbot title="Help" />;
+}
+```
+
+### 6. Deploy
+
+Set `NVIDIA_API_KEY` in your host's environment variables (e.g. Vercel → Settings → Environment Variables). The key stays on the server; the browser never sees it.
+
+### Safe by default
+
+The chat route only accepts requests from your own site, allows 20 messages per minute per visitor, caps message length and history, and ignores attempts to override the system prompt. Adjust with `createChatHandler` options: `allowedOrigins`, `rateLimit`, `maxMessages`, `maxMessageLength`, `systemPrompt`, `topK`, `model`, `temperature`, `maxTokens`.
+
+The rate limit is kept in memory per server instance and identifies visitors by the `X-Forwarded-For` header, which hosts like Vercel and Netlify set. On a self-hosted server without a reverse proxy, put one in front or add your own limiter.
+
+### Other providers
+
+`npx chatty-buddy index --provider openai` (uses `OPENAI_API_KEY`) or `--provider ollama` (local, free; uses `OLLAMA_HOST`). The route uses the provider the index was built with. Anthropic and Google can't create embeddings, so they can't index documents.
+
+### Other frameworks
+
+`createChatHandler` returns a standard `(Request) => Promise<Response>` function, so it also works in Remix, SvelteKit, Hono, Astro and similar. Mount it at `/api/chat`, or point the component at another base URL with `apiUrl`.
+
+## Standalone Server (Vite, plain React, local development)
+
+For apps without a server of their own, run the bundled Express server. It is a **localhost development server**: no auth, no rate limiting, any CORS origin.
+
+Create `.chatty-buddy.json` in your project root (or use CLI flags / `RAG_*` environment variables):
 
 ```json
 {
   "provider": "nvidia",
   "apiKey": "your-api-key",
-  "model": "meta/llama-3.2-11b-vision-instruct",
   "documentsPath": "./docs"
 }
 ```
 
-### 3. Add Documents
-
-Place your documents in a folder:
-
-```
-your-app/
-├── docs/
-│   ├── faq.md
-│   └── product.txt
-├── .chatty-buddy.json
-└── src/
-    └── App.tsx
-```
-
-### 4. Start Server
+Then start the server and point the component at it:
 
 ```bash
 npx chatty-buddy-server
 ```
 
-### 5. Use Component
-
 ```tsx
 import { RagChatbot } from '@chatty-buddy/react';
 import '@chatty-buddy/react/styles.css';
 
-function App() {
-  return (
-    <RagChatbot
-      apiUrl="http://localhost:3000"
-      title="Support Bot"
-      theme="dark"
-      position="bottom-right"
-    />
-  );
-}
+<RagChatbot apiUrl="http://localhost:3000" title="Support Bot" theme="dark" />;
 ```
 
 ## Document Management
@@ -109,7 +147,7 @@ curl http://localhost:3000/api/documents
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
-| `apiUrl` | `string` | `http://localhost:3000` | Backend API URL |
+| `apiUrl` | `string` | `''` (same site) | Base URL; the component calls `${apiUrl}/api/chat` |
 | `position` | `string` | `bottom-right` | Widget position |
 | `theme` | `string` | `light` | `light` or `dark` |
 | `title` | `string` | `AI Assistant` | Chat header title |
@@ -331,10 +369,12 @@ data: {"fullReply":"The return policy allows..."}
 - Build a system prompt with the retrieved context
 - Stream LLM tokens as SSE frames in either format above
 - End the stream with `data: [DONE]` or an `event: done` frame
+- To report a failure after streaming started, send `event: error` with `data: {"error":"..."}`
+- Errors before streaming: a JSON `{"error": "..."}` body. For `400` and `429` the component shows that message to the user
 
 #### `GET /health`
 
-Returns `200` when the server is up. The component disables chat until this succeeds.
+Optional. The built-in server provides it for monitoring; the component does not call it.
 
 #### `GET /api/documents`
 

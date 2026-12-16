@@ -1,4 +1,5 @@
 import type { LLMProvider, Message, ChatOptions, ModelInfo } from '../../../types.ts';
+import { readSSEData, tryJSON } from './stream.ts';
 
 const ANTHROPIC_ENDPOINT = 'https://api.anthropic.com/v1/messages';
 
@@ -65,31 +66,9 @@ export class AnthropicProvider implements LLMProvider {
       throw new Error(`Anthropic API error: ${response.status} ${response.statusText}`);
     }
 
-    const reader = response.body?.getReader();
-    if (!reader) throw new Error('No response body');
-
-    const decoder = new TextDecoder();
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-
-      const chunk = decoder.decode(value);
-      const lines = chunk.split('\n').filter((l) => l.startsWith('data: '));
-
-      for (const line of lines) {
-        const data = line.slice(6);
-
-        try {
-          const parsed = JSON.parse(data);
-          if (parsed.type === 'content_block_delta') {
-            const text = parsed.delta?.text;
-            if (text) yield text;
-          }
-        } catch {
-          // Skip invalid JSON
-        }
-      }
+    for await (const data of readSSEData(response)) {
+      const parsed = tryJSON(data);
+      if (parsed?.type === 'content_block_delta' && parsed.delta?.text) yield parsed.delta.text;
     }
   }
 }

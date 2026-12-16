@@ -54,3 +54,9 @@ describe('interpretChatEvent', () => {
     expect(interpretChatEvent({ data: 'nope' })).toEqual({});
   });
 });
+
+describe('interpretChatEvent errors', () => {
+  it('surfaces event: error', () => {
+    expect(interpretChatEvent({ event: 'error', data: '{"error":"The model failed"}' })).toEqual({ error: 'The model failed' });
+  });
+});

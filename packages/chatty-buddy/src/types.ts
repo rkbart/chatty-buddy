@@ -143,7 +143,7 @@ export interface EmbeddingProvider {
 
 // Component Types
 export interface RagChatbotProps {
-  /** Backend API URL (default: http://localhost:3000) */
+  /** Backend base URL; the component calls `${apiUrl}/api/chat`. Default: '' (same site) */
   apiUrl?: string;
 
   /** Widget position */

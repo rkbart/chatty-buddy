@@ -36,6 +36,30 @@ export default defineConfig([
     splitting: false,
     css: false,
   },
+  // Next.js / fetch-style handler entry: must not pull in express, sqlite or react
+  {
+    entry: ['src/next.ts'],
+    format: ['esm', 'cjs'],
+    dts: true,
+    outDir: 'dist',
+    platform: 'node',
+    target: 'node18',
+    sourcemap: false,
+    splitting: false,
+  },
+  // `chatty-buddy index` CLI
+  {
+    entry: { cli: 'bin/cli.ts' },
+    format: ['esm'],
+    dts: false,
+    outDir: 'dist',
+    platform: 'node',
+    target: 'node18',
+    external: ['mammoth', 'pdf-parse'],
+    sourcemap: false,
+    splitting: false,
+    banner: { js: '#!/usr/bin/env node' },
+  },
   // CLI server entry (bundled, with runtime deps as external)
   {
     entry: ['bin/server.ts'],

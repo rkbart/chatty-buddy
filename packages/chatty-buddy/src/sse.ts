@@ -39,7 +39,7 @@ export function createSSEParser() {
   };
 }
 
-export type ChatUpdate = { done?: boolean; append?: string; replace?: string };
+export type ChatUpdate = { done?: boolean; append?: string; replace?: string; error?: string };
 
 /**
  * Interpret one chat event. Accepts the built-in server format
@@ -48,11 +48,15 @@ export type ChatUpdate = { done?: boolean; append?: string; replace?: string };
  */
 export function interpretChatEvent(ev: SSEEvent): ChatUpdate {
   if (ev.data === '[DONE]') return { done: true };
-  let parsed: { content?: unknown; token?: unknown; fullReply?: unknown };
+  let parsed: { content?: unknown; token?: unknown; fullReply?: unknown; error?: unknown };
   try {
     parsed = JSON.parse(ev.data);
   } catch {
+    if (ev.event === 'error') return { error: ev.data || 'Stream error' };
     return ev.event === 'done' ? { done: true } : {};
+  }
+  if (ev.event === 'error' || typeof parsed.error === 'string') {
+    return { error: typeof parsed.error === 'string' ? parsed.error : 'Stream error' };
   }
   const update: ChatUpdate = {};
   if (typeof parsed.fullReply === 'string') update.replace = parsed.fullReply;

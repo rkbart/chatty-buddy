@@ -1,4 +1,5 @@
 import type { LLMProvider, Message, ChatOptions, ModelInfo } from '../../../types.ts';
+import { readSSEData, tryJSON } from './stream.ts';
 
 const GOOGLE_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 
@@ -40,7 +41,7 @@ export class GoogleProvider implements LLMProvider {
   }
 
   async *chat(messages: Message[], options: ChatOptions): AsyncGenerator<string> {
-    const url = `${GOOGLE_ENDPOINT}/${this.model}:streamGenerateContent?key=${this.apiKey}`;
+    const url = `${GOOGLE_ENDPOINT}/${this.model}:streamGenerateContent?alt=sse&key=${this.apiKey}`;
 
     // Convert messages to Google format
     const contents = messages
@@ -71,28 +72,9 @@ export class GoogleProvider implements LLMProvider {
       throw new Error(`Google API error: ${response.status} ${response.statusText}`);
     }
 
-    const reader = response.body?.getReader();
-    if (!reader) throw new Error('No response body');
-
-    const decoder = new TextDecoder();
-
-    while (true) {
-      const { done, value } = await reader.read();
-      if (done) break;
-
-      const chunk = decoder.decode(value);
-      // Handle newline-delimited JSON
-      const lines = chunk.split('\n').filter((l) => l.trim());
-
-      for (const line of lines) {
-        try {
-          const parsed = JSON.parse(line);
-          const text = parsed.candidates?.[0]?.content?.parts?.[0]?.text;
-          if (text) yield text;
-        } catch {
-          // Skip invalid JSON
-        }
-      }
+    for await (const data of readSSEData(response)) {
+      const text = tryJSON(data)?.candidates?.[0]?.content?.parts?.[0]?.text;
+      if (text) yield text;
     }
   }
 }
