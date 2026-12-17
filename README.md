@@ -26,7 +26,7 @@ Install it, add your documents, and the chatbot answers from them. No database a
 npm install @chatty-buddy/react
 ```
 
-**Using pnpm?** Run `pnpm add @chatty-buddy/react`, and `pnpm exec chatty-buddy index` in step 3. In a pnpm project, `npm install` fails with *"Cannot read properties of null (reading 'matches')"*. If pnpm installs an older version than the latest on npm, that is pnpm holding back newly published versions for safety: ask for the version by number, e.g. `pnpm add @chatty-buddy/react@0.5.1`.
+**Using pnpm?** Run `pnpm add @chatty-buddy/react`, and `pnpm exec chatty-buddy index` in step 3. In a pnpm project, `npm install` fails with *"Cannot read properties of null (reading 'matches')"*. If pnpm installs an older version than the latest on npm, that is pnpm holding back newly published versions for safety: ask for the version by number, e.g. `pnpm add @chatty-buddy/react@0.5.2`.
 
 ### 2. Add documents and an API key
 
