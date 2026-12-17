@@ -12,6 +12,8 @@ Install it, add your documents, and the chatbot answers from them. No database a
 npm install @chatty-buddy/react
 ```
 
+**Using pnpm?** Run `pnpm add @chatty-buddy/react`, and `pnpm exec chatty-buddy index` in step 3. In a pnpm project, `npm install` fails with *"Cannot read properties of null (reading 'matches')"*. If pnpm installs an older version than the latest on npm, that is pnpm holding back newly published versions for safety: ask for the version by number, e.g. `pnpm add @chatty-buddy/react@0.5.1`.
+
 ### 2. Add documents and an API key
 
 Put your files (`.md`, `.txt`, `.html`, `.csv`, `.pdf`, `.docx`) in a `docs/` folder, subfolders included. Get a free API key at [build.nvidia.com](https://build.nvidia.com) and add it to `.env.local`:
@@ -25,6 +27,8 @@ NVIDIA_API_KEY=nvapi-...
 ```bash
 npx chatty-buddy index
 ```
+
+**Only index what visitors may see.** The chatbot answers anyone from every indexed file, contact details included. If your project's `docs/` folder holds internal notes (plans, runbooks, backlogs), put the public files in their own folder and index that instead: `npx chatty-buddy index --documents ./chatbot-docs`.
 
 This writes `chatty-buddy.index.json`. Re-run it whenever your documents change, or let every build do it by adding `"prebuild": "chatty-buddy index"` to your `package.json` scripts. PDF and Word files need `npm install pdf-parse mammoth`.
 
