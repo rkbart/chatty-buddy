@@ -174,10 +174,10 @@ The component is a client only: never pass an LLM API key to it. Import `@chatty
 {
   "provider": "nvidia",
   "apiKey": "your-api-key",
-  "model": "meta/llama-3.2-11b-vision-instruct",
+  "model": "nvidia/nemotron-3.5-bolt-e4b",
   "vectorStore": "sqlite",
   "documentsPath": "./docs",
-  "embeddingModel": "nvidia/nemotron-3-embed-1b",
+  "embeddingModel": "nvidia/nemotron-3.5-embed-1b",
   "chunkSize": 500,
   "chunkOverlap": 50,
   "port": 3000,
@@ -191,8 +191,8 @@ The component is a client only: never pass an LLM API key to it. Import `@chatty
 npx chatty-buddy-server \
   --provider nvidia \
   --api-key your-key \
-  --model meta/llama-3.2-11b-vision-instruct \
-  --embedding-model nvidia/nemotron-3-embed-1b \
+  --model nvidia/nemotron-3.5-bolt-e4b \
+  --embedding-model nvidia/nemotron-3.5-embed-1b \
   --documents ./docs \
   --port 3000
 ```
@@ -202,8 +202,8 @@ npx chatty-buddy-server \
 ```bash
 RAG_PROVIDER=nvidia
 RAG_API_KEY=your-api-key
-RAG_MODEL=meta/llama-3.2-11b-vision-instruct
-RAG_EMBEDDING_MODEL=nvidia/nemotron-3-embed-1b
+RAG_MODEL=nvidia/nemotron-3.5-bolt-e4b
+RAG_EMBEDDING_MODEL=nvidia/nemotron-3.5-embed-1b
 RAG_DOCUMENTS_PATH=./docs
 RAG_SERVER_PORT=3000
 ```
@@ -236,7 +236,7 @@ Get free API key at https://build.nvidia.com
 {
   "provider": "nvidia",
   "apiKey": "nvapi-xxx",
-  "model": "meta/llama-3.2-11b-vision-instruct",
+  "model": "nvidia/nemotron-3.5-bolt-e4b",
   "documentsPath": "./docs"
 }
 ```
@@ -249,20 +249,24 @@ Get free API key at https://aistudio.google.com
 {
   "provider": "google",
   "apiKey": "xxx",
-  "model": "gemini-1.5-flash",
+  "model": "<a current Gemini model from aistudio.google.com>",
   "documentsPath": "./docs"
 }
 ```
 
+Google can't create embeddings, so index your documents with another provider (NVIDIA or Ollama).
+
 ## Supported Providers
 
-| Provider | Free? | Embeddings? | Models |
+| Provider | Free? | Embeddings (can index docs)? | Default chat model |
 |----------|-------|-------------|--------|
-| NVIDIA | ✅ | ✅ | llama-3.2-11b, llama-3.1-8b |
-| Ollama | ✅ | ❌ | llama3.1, mistral, codellama, phi3 |
-| OpenAI | ❌ | ✅ | gpt-4o, gpt-4o-mini |
-| Anthropic | ❌ | ❌ | claude-3-5-sonnet, claude-3-5-haiku |
-| Google | ✅ | ❌ | gemini-1.5-flash, gemini-1.5-pro |
+| NVIDIA | ✅ (free tier) | ✅ `nvidia/nemotron-3.5-embed-1b` | `nvidia/nemotron-3.5-bolt-e4b` |
+| Ollama | ✅ (local) | ✅ `nomic-embed-text` | `llama3.1` |
+| OpenAI | ❌ | ✅ `text-embedding-3-small` | `gpt-4o-mini` |
+| Anthropic | ❌ | ❌ | `claude-opus-5-5` |
+| Google | ✅ (free tier) | ❌ | `gemini-1.5-flash` (likely retired; set `model`) |
+
+Providers retire models regularly. If you see an error like "model … has reached its end of life", set a current model with `--model` / `RAG_MODEL` / the `model` option (and `--embedding-model` for indexing), and check the provider's model list.
 
 ## Supported Document Types
 
@@ -302,7 +306,6 @@ app.use(express.json());
 const config = {
   provider: 'nvidia',
   apiKey: process.env.NVIDIA_API_KEY,
-  model: 'meta/llama-3.2-11b-vision-instruct',
   documentsPath: './docs',
 };
 

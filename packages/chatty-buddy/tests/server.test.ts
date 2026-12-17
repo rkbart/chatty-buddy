@@ -48,6 +48,12 @@ describe('provider stream readers', () => {
     expect(tokens.join('')).toBe('Héllo 👋');
   });
 
+  it('surfaces the API explanation when a model is retired (410)', async () => {
+    const detail = "The model 'x' has reached its end of life on 2026-11-23T09:00:00Z and is no longer available.";
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ status: 410, detail }), { status: 410 }));
+    await expect(new NvidiaProvider({ apiKey: 'k' }).embed(['hi'])).rejects.toThrow(/410 The model 'x' has reached its end of life/);
+  });
+
   it('OllamaProvider.chat keeps every token across split lines', async () => {
     const body = ['a', 'b', 'c'].map((t) => JSON.stringify({ message: { content: t } })).join('\n') + '\n';
     vi.stubGlobal('fetch', async () => splitResponse(body, 6));

@@ -1,5 +1,5 @@
 import type { LLMProvider, Message, ChatOptions, ModelInfo } from '../../../types.ts';
-import { readLines, tryJSON } from './stream.ts';
+import { readLines, tryJSON, errorDetail } from './stream.ts';
 
 const OLLAMA_BASE = 'http://localhost:11434';
 
@@ -65,7 +65,7 @@ export class OllamaProvider implements LLMProvider {
     });
 
     if (!response.ok) {
-      throw new Error(`Ollama API error: ${response.status} ${response.statusText}`);
+      throw new Error(`Ollama API error: ${response.status} ${await errorDetail(response)}`);
     }
 
     for await (const line of readLines(response)) {
@@ -88,7 +88,7 @@ export class OllamaProvider implements LLMProvider {
       });
 
       if (!response.ok) {
-        throw new Error(`Ollama embedding error: ${response.status}`);
+        throw new Error(`Ollama embedding error: ${response.status} ${await errorDetail(response)}`);
       }
 
       const data = await response.json();

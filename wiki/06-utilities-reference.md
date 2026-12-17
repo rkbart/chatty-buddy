@@ -20,10 +20,12 @@ Chunk ids are stable per file (filename + index), which is why the SQLite store 
 | Extension | Extraction method |
 |-----------|-------------------|
 | `.txt`, `.md`, `.csv` | Raw UTF-8 decode |
-| `.pdf` | `pdf-parse` |
-| `.docx` | `mammoth.extractRawText` |
+| `.pdf` | `pdf-parse` (optional dependency, imported only when a PDF is parsed; from `pdf-parse/lib/pdf-parse.js`, because the package's main file runs a debug self-test when loaded from ESM) |
+| `.docx` | `mammoth.extractRawText` (optional dependency, imported only when a `.docx` is parsed) |
 | `.html` | Strip `<script>`/`<style>` blocks, then strip all tags, then collapse whitespace (regex chain) |
 | anything else | Throws `Unsupported file type` — caught per-file by ingestion |
+
+If an optional parser isn't installed, `parseDocument` throws `Install "pdf-parse" to index this file type: npm install pdf-parse` (or `mammoth`).
 
 Returns `ParsedDocument { content, metadata: { filename, type, size, parsedAt } }`. `isSupportedFile` is the allow-list used to filter the docs directory: `['pdf','docx','txt','md','html','csv']`.
 
@@ -45,5 +47,5 @@ The manifest is the **source of truth for "what has been ingested"**, independen
 
 ## Testing notes for utils
 
-`tests/utils/manifest.test.ts` covers hash/change/detect logic — good examples of how to test pure functions. The chunker is also very testable: feed a string, assert chunk boundaries and ids.
+`tests/utils/manifest.test.ts` covers hash/change/detect logic — good examples of how to test pure functions. The chunker has no dedicated test yet; it's very testable: feed a string, assert chunk boundaries and ids. `buildIndex` (which uses the parser and chunker) is covered in `tests/server.test.ts`.
 

@@ -1,5 +1,5 @@
 import type { LLMProvider, Message, ChatOptions, ModelInfo } from '../../../types.ts';
-import { readSSEData, tryJSON } from './stream.ts';
+import { readSSEData, tryJSON, errorDetail } from './stream.ts';
 
 const NVIDIA_ENDPOINT = 'https://integrate.api.nvidia.com/v1/chat/completions';
 const NVIDIA_EMBED_ENDPOINT = 'https://integrate.api.nvidia.com/v1/embeddings';
@@ -7,24 +7,18 @@ const NVIDIA_EMBED_ENDPOINT = 'https://integrate.api.nvidia.com/v1/embeddings';
 export class NvidiaProvider implements LLMProvider {
   id = 'nvidia';
   name = 'NVIDIA/Nemotron';
+  // NVIDIA retires models often (the Llama 3.x defaults ended in 2026); check build.nvidia.com when changing these.
   models: ModelInfo[] = [
     {
-      id: 'meta/llama-3.1-8b-instruct',
-      name: 'Llama 3.1 8B',
+      id: 'nvidia/nemotron-3.5-bolt-e4b',
+      name: 'Nemotron 3.5 Bolt',
       maxTokens: 4096,
       supportsStreaming: true,
       supportsEmbeddings: true,
     },
     {
-      id: 'nvidia/llama-3.1-nemotron-70b-instruct',
-      name: 'Nemotron 70B',
-      maxTokens: 4096,
-      supportsStreaming: true,
-      supportsEmbeddings: true,
-    },
-    {
-      id: 'meta/llama-3.2-11b-vision-instruct',
-      name: 'Llama 3.2 11B Vision',
+      id: 'nvidia/nemotron-3.5-lightning-30b-a3b',
+      name: 'Nemotron 3.5 Lightning 30B (reasoning)',
       maxTokens: 4096,
       supportsStreaming: true,
       supportsEmbeddings: true,
@@ -39,8 +33,8 @@ export class NvidiaProvider implements LLMProvider {
 
   constructor(config: { apiKey: string; model?: string; embeddingModel?: string }) {
     this.apiKey = config.apiKey;
-    this.model = config.model || 'meta/llama-3.1-8b-instruct';
-    this.embeddingModel = config.embeddingModel || 'nvidia/nemotron-3-embed-1b';
+    this.model = config.model || 'nvidia/nemotron-3.5-bolt-e4b';
+    this.embeddingModel = config.embeddingModel || 'nvidia/nemotron-3.5-embed-1b';
   }
 
   async embed(texts: string[]): Promise<number[][]> {
@@ -58,7 +52,7 @@ export class NvidiaProvider implements LLMProvider {
     });
 
     if (!response.ok) {
-      throw new Error(`NVIDIA embedding error: ${response.status} ${response.statusText}`);
+      throw new Error(`NVIDIA embedding error: ${response.status} ${await errorDetail(response)}`);
     }
 
     const data = await response.json();
@@ -82,7 +76,7 @@ export class NvidiaProvider implements LLMProvider {
     });
 
     if (!response.ok) {
-      throw new Error(`NVIDIA API error: ${response.status} ${response.statusText}`);
+      throw new Error(`NVIDIA API error: ${response.status} ${await errorDetail(response)}`);
     }
 
     for await (const data of readSSEData(response)) {

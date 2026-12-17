@@ -45,3 +45,10 @@ export function tryJSON(text: string): any {
     return undefined;
   }
 }
+
+/** The API's own explanation (e.g. "model reached its end of life") instead of a bare status text. */
+export async function errorDetail(response: Response): Promise<string> {
+  const text = await response.text().catch(() => '');
+  const json = tryJSON(text);
+  return String(json?.detail ?? json?.error?.message ?? json?.error ?? (text.slice(0, 300) || response.statusText));
+}

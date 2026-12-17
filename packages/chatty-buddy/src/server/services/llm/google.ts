@@ -1,5 +1,5 @@
 import type { LLMProvider, Message, ChatOptions, ModelInfo } from '../../../types.ts';
-import { readSSEData, tryJSON } from './stream.ts';
+import { readSSEData, tryJSON, errorDetail } from './stream.ts';
 
 const GOOGLE_ENDPOINT = 'https://generativelanguage.googleapis.com/v1beta/models';
 
@@ -69,7 +69,7 @@ export class GoogleProvider implements LLMProvider {
     });
 
     if (!response.ok) {
-      throw new Error(`Google API error: ${response.status} ${response.statusText}`);
+      throw new Error(`Google API error: ${response.status} ${await errorDetail(response)}`);
     }
 
     for await (const data of readSSEData(response)) {

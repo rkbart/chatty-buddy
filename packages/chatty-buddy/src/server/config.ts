@@ -91,9 +91,8 @@ export function resolveConfig(args: string[]): RagChatbotConfig {
   const provider = argsConfig.provider || envConfig.provider || fileConfig.provider || 'nvidia';
 
   return {
-    // Defaults (the default model only fits NVIDIA; other providers use their own default)
+    // Defaults (no default model: each provider has its own)
     provider,
-    model: provider === 'nvidia' ? 'meta/llama-3.2-11b-vision-instruct' : undefined,
     vectorStore: 'sqlite',
     documentsPath: './docs',
     temperature: 0.7,

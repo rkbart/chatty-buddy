@@ -5,7 +5,8 @@
 **Step 1 — create the file** `packages/chatty-buddy/src/server/services/llm/mistral.ts` (copy `nvidia.ts` as a template):
 
 ```ts
-import type { LLMProvider, Message, ChatOptions, ModelInfo } from '../../types.ts';
+import type { LLMProvider, Message, ChatOptions, ModelInfo } from '../../../types.ts';
+import { readSSEData, tryJSON } from './stream.ts';
 
 export class MistralProvider implements LLMProvider {
   id = 'mistral';
@@ -17,34 +18,32 @@ export class MistralProvider implements LLMProvider {
   constructor(private config: { apiKey: string; model?: string }) {}
 
   async *chat(messages: Message[], options: ChatOptions): AsyncGenerator<string> {
-    // 1. fetch(ENDPOINT, { method:'POST', headers: { Authorization: `Bearer ...` }, body })
-    // 2. if (!res.ok) throw
-    // 3. read the stream with getReader() + TextDecoder
-    // 4. yield each text piece
+    // 1. const res = await fetch(ENDPOINT, { method:'POST', headers: { Authorization: `Bearer ...` }, body })
+    // 2. if (!res.ok) throw new Error(...)
+    // 3. for await (const data of readSSEData(res)) { ... yield piece }
+    //    (use readLines(res) for newline-delimited JSON; never split raw chunks yourself)
   }
 
   async embed(texts: string[]): Promise<number[][]> { /* optional */ }
 }
 ```
 
-**Step 2 — register it** in **both** entry points that register providers:
-- `bin/server.ts` (add a `case 'mistral':` to the switch)
-- `src/server.ts` (`registerProviders` switch)
+**Step 2 — wire it up** in one place: add a `case 'mistral':` to `createProvider()` in `src/server/providers.ts`. The CLI, the Next.js handler and the standalone server all go through it, and the key is found automatically as `MISTRAL_API_KEY` (or `RAG_API_KEY`).
 
-Optionally export it from `src/index.ts` so library users can construct it.
+Optionally export it from `src/index.ts` so library users can construct it. Next.js users can also skip all of this and pass an instance: `createChatHandler({ index, provider: new MistralProvider({...}) })`; the index must have been built with a provider that has the same `id`.
 
-**Step 3 — test it**: add `tests/providers/mistral.test.ts` (see existing provider tests for the fetch-stubbing pattern), run `pnpm test`, and try it live: `--provider mistral --api-key ...`.
+**Step 3 — test it**: add `tests/providers/mistral.test.ts`. `tests/server.test.ts` shows how to stub `fetch` with a stream split into small pieces (`splitResponse`), so you can check no tokens are lost. Run `pnpm test`, then try it live: `npx chatty-buddy index --provider mistral`.
 
-> **Note:** No tests exist yet in the repo. Writing tests for existing providers is a great first contribution.
-
-That's it — `chat.ts`, ingestion, and the component need **zero changes**.
+That's it — the routes, the handler, ingestion and the component need **zero changes**.
 
 ## How to add a new vector store (e.g. Qdrant)
 
 1. Create `services/stores/qdrant.ts` implementing `VectorStore` (`init/add/query/delete/clear/stats/destroy`; implement `saveDocument` too if you want FK-style parent records).
-2. Register a factory in `bin/server.ts` (and `src/server.ts` if you want the embedded demo to see it) — mirror the lazy `chromadb` block if the client should be optional.
+2. Register a factory in `registerBuiltins()` (`src/server/register.ts`) — follow the `chromadb` pattern (import the client lazily inside `init()`) if it should be optional.
 3. Users select it with `--vector-store qdrant` or `{ "vectorStore": "qdrant" }`.
 4. Add `tests/stores/qdrant.test.ts`; `inmemory.test.ts` is your template.
+
+Vector stores only apply to the standalone server. The Next.js path always searches the index file in memory.
 
 ## How to support a new document type
 
@@ -61,12 +60,11 @@ pnpm install                 # pnpm workspace
 pnpm test                    # vitest run (packages/*/tests/**/*.test.{ts,tsx})
 pnpm test:watch              # watch mode
 pnpm lint                    # oxlint
-pnpm typecheck               # tsc -b tsconfig.json  (see note below)
-pnpm build                   # build:lib (tsc + tsdown) then build:web (vite)
-cd packages/chatty-buddy && pnpm build   # tsup → the three dist bundles
+cd packages/chatty-buddy && npx tsc --noEmit -p tsconfig.json   # typecheck (see note below)
+cd packages/chatty-buddy && pnpm build   # tsup → the five dist bundles
 ```
 
-> ⚠️ **Known repo issue:** the root `typecheck` script references `tsconfig.json`, which doesn't exist at the root (only `tsconfig.base.json` does). Until fixed, typecheck the package instead: `cd packages/chatty-buddy && npx tsc -p tsconfig.json --noEmit`.
+> ⚠️ **Known repo issue:** the root `typecheck`, `build` and `build:lib` scripts reference a root `tsconfig.json` that doesn't exist (only `tsconfig.base.json` does), and `build:web` has no `index.html`. Use the package-level commands above until fixed.
 
 ### Test layout
 
@@ -74,20 +72,29 @@ Tests live in `packages/chatty-buddy/tests/` and follow the pattern:
 ```
 tests/
 ├── setup.ts                  # shared setup
-├── providers/                # one file per LLM provider
-├── stores/                   # one file per vector store
-└── utils/                    # chunker, manifest, parsers
+├── sse.test.ts               # client SSE parser: split frames, \r\n, multibyte, both formats, errors
+├── server.test.ts            # stream readers, provider streaming, sanitizeMessages,
+│                             #   createChatHandler (origin, rate limit, errors), buildIndex
+├── providers/                # nvidia, ollama metadata
+├── stores/                   # inmemory
+└── utils/                    # manifest
 ```
 
-> **Note:** No tests exist yet — the vitest config (`vitest.config.ts`) is set up but the `tests/` directory has not been created. Writing tests for providers, stores, and utilities would be a great first contribution.
+### Manual end-to-end check (Next.js)
+
+The automated tests don't run a real app. Before a release, it's worth checking the real flow once in a scratch Next.js app: `npm install` the packed tarball (`pnpm pack`), add a `docs/` folder and `NVIDIA_API_KEY` in `.env.local`, run `npx chatty-buddy index`, add the three-line route and `<RagChatbot />`, then `next build && next start` and ask a question whose answer is only in the docs.
 
 ## Build outputs (what lands in `packages/chatty-buddy/dist/`)
 
 | File | From | Purpose |
 |------|------|---------|
-| `browser.js/.cjs/.d.ts`, `browser.css` | `src/browser.ts` | The React component + styles |
-| `index.server.js` | `src/index.ts` | Full library for Node embedding |
+| `browser.js/.cjs/.d.ts/.d.cts`, `browser.css` | `src/browser.ts` | The React component + styles (`"use client"` banner) |
+| `next.js/.cjs/.d.ts/.d.cts` | `src/next.ts` | `@chatty-buddy/react/next` — the Next.js chat handler |
+| `index.server.js/.cjs`, `index.d.ts/.d.cts` | `src/index.ts` | `@chatty-buddy/react/server` — Express routers + library for Node |
+| `cli.js` | `bin/cli.ts` | The `chatty-buddy` bin (`chatty-buddy index`) |
 | `server.cli.js` | `bin/server.ts` | The `chatty-buddy-server` bin (shebang via tsup banner) |
+
+The `bin` paths in `package.json` are written without a leading `./` (`dist/cli.js`): npm 11 rejects `./dist/...` in `bin` and silently drops the command at publish time.
 
 The `files: ["dist", "src"]` field means published packages ship both compiled output and sources (sources are useful for the `.ts`-import style).
 
@@ -99,8 +106,9 @@ The `files: ["dist", "src"]` field means published packages ship both compiled o
 
 ## Good first issues (from the wiki's analysis)
 
-- Create the missing root `tsconfig.json` (fixes `pnpm typecheck`).
-- Unify vector-store defaults/registration between `bin/server.ts` and `src/server.ts`.
+- Create the missing root `tsconfig.json` (fixes `pnpm typecheck`) or point the root scripts at the package.
 - Add `deleteByMetadata(filter)` to `VectorStore` and replace the query-and-delete workaround.
-- Add a minimal API-key middleware (opt-in) for the server.
-- Add chunker + SQLite store + ingestion tests.
+- Give the standalone server the same protections as the Next.js handler (origin allowlist, rate limit, opt-in API key).
+- Add chunker, SQLite store, Express route and React component tests.
+- Detect an embedding-model mismatch between the index and the handler (compare vector lengths).
+- Make the widget draggable.

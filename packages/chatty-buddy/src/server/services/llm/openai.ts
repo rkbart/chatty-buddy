@@ -1,5 +1,5 @@
 import type { LLMProvider, Message, ChatOptions, ModelInfo } from '../../../types.ts';
-import { readSSEData, tryJSON } from './stream.ts';
+import { readSSEData, tryJSON, errorDetail } from './stream.ts';
 
 const OPENAI_ENDPOINT = 'https://api.openai.com/v1/chat/completions';
 const OPENAI_EMBEDDING_ENDPOINT = 'https://api.openai.com/v1/embeddings';
@@ -65,7 +65,7 @@ export class OpenAIProvider implements LLMProvider {
     });
 
     if (!response.ok) {
-      throw new Error(`OpenAI API error: ${response.status} ${response.statusText}`);
+      throw new Error(`OpenAI API error: ${response.status} ${await errorDetail(response)}`);
     }
 
     for await (const data of readSSEData(response)) {
@@ -89,7 +89,7 @@ export class OpenAIProvider implements LLMProvider {
     });
 
     if (!response.ok) {
-      throw new Error(`OpenAI embedding error: ${response.status}`);
+      throw new Error(`OpenAI embedding error: ${response.status} ${await errorDetail(response)}`);
     }
 
     const data = await response.json();

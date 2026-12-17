@@ -42,6 +42,8 @@ Chatty-Buddy implements the `VectorStore` interface (`src/types.ts`) in three cl
 - **`InMemoryStore`** — same idea but data lives only while the process runs (great for tests).
 - **`ChromaDBStore`** — a dedicated vector database you run separately (optional dependency, only loaded if you ask for it).
 
+There is also a lighter option that isn't a database at all: the **index file**. `npx chatty-buddy index` writes every chunk and its embedding into `chatty-buddy.index.json`. The Next.js chat handler loads that file into an `InMemoryStore` on first use. This works on serverless hosts (Vercel, Netlify), where there is no persistent disk for a database file.
+
 ---
 
 ## 4. RAG — Retrieval-Augmented Generation
@@ -53,6 +55,8 @@ LLMs don't know *your* documents. RAG fixes that in two phases:
 ```
 docs/faq.md ─► parse ─► chunk ─► embed each chunk ─► store (vector + text + metadata)
 ```
+
+Where it is stored depends on the path: the **Next.js path** runs this at build time and writes the index file; the **standalone server** runs it at startup and writes to SQLite.
 
 **Phase B — Chat (every question):**
 
@@ -86,11 +90,15 @@ data: {"content":" there"}
 data: [DONE]
 ```
 
-Both sides of this live in the codebase: the chat route *writes* these lines (`src/server/routes/chat.ts`), and the React component *reads* them (`component.tsx`, `handleSend`). SSE is simpler than WebSockets because it's just a normal HTTP response — no extra protocol or library.
+Both sides of this live in the codebase: the chat routes *write* these lines (`src/server/handler.ts` and `src/server/routes/chat.ts`), and the React component *reads* them (`component.tsx`, using the parser in `src/sse.ts`). SSE is simpler than WebSockets because it's just a normal HTTP response — no extra protocol or library.
+
+**One trap:** the network does not respect event boundaries. One `data:` line can arrive split across two chunks, and a multibyte character (é, 👋) can be split between bytes. So every reader in the codebase **buffers** text until it sees the blank line that ends an event, and decodes with `TextDecoder.decode(value, { stream: true })`. The client parser is `createSSEParser()` in `src/sse.ts`; the LLM providers use `readSSEData()` / `readLines()` in `src/server/services/llm/stream.ts`.
+
+If the model fails after streaming has started, the server sends `event: error` with `data: {"error":"..."}` so the widget can show a message instead of a half-finished answer.
 
 ---
 
-## 7. Manifest — change detection
+## 7. Manifest — change detection (standalone server only)
 
 To avoid re-embedding every file on every start, `src/utils/manifest.ts` keeps `manifest.json` in the data dir:
 
@@ -119,3 +127,5 @@ To avoid re-embedding every file on every start, `src/utils/manifest.ts` keeps `
 | **topK** | How many similar chunks to retrieve (default 5) |
 | **collection** | Logical name for a group of vectors (`"documents"`) |
 | **SSE** | `data: ...` lines streamed over plain HTTP |
+| **Index file** | `chatty-buddy.index.json`: all chunks + embeddings, written by `npx chatty-buddy index` |
+| **Handler** | `createChatHandler()`: a chat endpoint as a standard `(Request) => Response` function |

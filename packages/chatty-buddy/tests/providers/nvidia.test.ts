@@ -21,7 +21,7 @@ describe('NvidiaProvider', () => {
   it('has models', () => {
     const provider = new NvidiaProvider({ apiKey: 'test' });
     expect(provider.models.length).toBeGreaterThan(0);
-    expect(provider.models[0].id).toBe('meta/llama-3.1-8b-instruct');
+    expect(provider.models[0].id).toBe('nvidia/nemotron-3.5-bolt-e4b');
   });
 
   it('supports streaming', () => {
